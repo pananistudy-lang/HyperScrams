@@ -36,17 +36,17 @@ Total pressure:  p₀ = p(1 + (γ−1)M²/2)^(γ/(γ−1))
 Face flux:       F* = ½(F_L + F_R) − ½ s(U_R − U_L)   (Rusanov)
 Time step:       Δt = 0.4 × min(cell area / sum of face wave speeds)
 Stop rule:       Mach change over 50 steps &lt; 0.001 (or 20000 steps)</pre>
-<p>For reference only, not calculated here: thrust ≈ ṁ(V_exit − V_flight).</p>
+<p>Internal thrust coefficient: C_F = [∫(ρu² + p − p₁)dy at exit − same at entry] / (q₁ × mouth height), q₁ = ½γp₁M₁². Heat is added evenly in the combustor as a fraction of incoming total energy. Outside drag is ignored.</p>
 <h2>Assumptions and limits</h2>
 <ul><li>Flat (planar) 2D duct, mirrored top and bottom. A real round engine differs.</li>
-<li>No viscosity, friction, heat transfer, turbulence or combustion.</li>
+<li>No viscosity, friction, wall heat transfer, turbulence or real combustion.</li>
 <li>Walls are slip walls. End boundaries are simplified, especially below Mach 1.</li>
 <li>First-order finite volume method, which smears shocks.</li>
 <li>Fuel dye is only a marker carried by the settled flow. It has no jet speed and does not change the air.</li>
 <li>Values are ratios or unitless. The shape is illustrative and the results are not validated for design.</li></ul>
 <h2 id="sim" tabindex="-1">Simulation</h2>
 <p>Set the sliders, then press <b>Run</b>.</p>
-<p><b>Educational flow visualiser, not a validated engine design tool.</b> No combustion, friction or thrust. Values have no real units.</p>
+<p><b>Educational flow visualiser, not a validated engine design tool.</b> No real combustion or friction. Thrust is an idealised internal estimate. Values have no real units.</p>
 <canvas id="c" width="900" height="380" aria-label="Flow picture"></canvas>
 <p id="msg" aria-live="polite">Set the sliders, then press Run.</p>
 <p><button id="run">Run</button><button id="stop">Stop</button>
@@ -56,8 +56,9 @@ Stop rule:       Mach change over 50 steps &lt; 0.001 (or 20000 steps)</pre>
 <p><button id="copy">Copy results as CSV</button></p>
 </main><script>
 //CORE
-const g=1.4,NY=30;
+const g=1.4;let NY=30;
 function setup(P){
+ NY=P.rows||30;
  const t=P.throat,d=P.depth,L=P.length,st=-2.5-(P.mouth-t)/Math.tan(P.angle*Math.PI/180),iso=-2.5+P.iso,h=z=>t+P.diverge*z;
  const pts=[[st,P.mouth],[-2.5,t],[iso,t]];let z=0;
  for(let k=0;k<2;k++){pts.push([iso+z,h(z)],[iso+z+.2,h(z+.2)+d],[iso+z+.2+L,h(z+.2+L)+d],[iso+z+.5+L,h(z+.5+L)]);z+=.9+L}
@@ -90,6 +91,9 @@ function step(S){const {nx,dx,U,R,top,A,P}=S,cell=(i,j)=>U.subarray((i*NY+j)*4,(
   const sp=(a,b)=>Math.abs(u*Math.abs(a)+v*Math.abs(b))+c*Math.hypot(a,b);
   const rate=sp((top[i]+top[i+1])/2/NY,0)+sp((top[i+1]-top[i])*(j+.5)/NY,dx);dt=Math.min(dt,A[i*NY+j]/rate)}
  dt*=.4;for(let c=0;c<nx*NY;c++)for(let k=0;k<4;k++)U[c*4+k]-=dt*R[c*4+k]/A[c];
+ if(P.heat){const a=-2.5+P.iso,b=a+2*(.9+P.length),z=[];let V=0;
+  for(let i=0;i<nx;i++){const c=(S.x[i]+S.x[i+1])/2;if(c>a&&c<b){z.push(i);for(let j=0;j<NY;j++)V+=A[i*NY+j]}}
+  const u=S.inflow[1],q=dt*P.heat*(g/(g-1)+.5*u*u)*u*P.mouth/V;for(const i of z)for(let j=0;j<NY;j++)U[(i*NY+j)*4+3]+=q}
  S.step++}
 function mach(S){const m=new Float64Array(S.nx*NY);for(let c=0;c<m.length;c++){const [d,u,v,p]=prim(S.U.subarray(c*4,c*4+4));m[c]=Math.hypot(u,v)/Math.sqrt(g*p/d)}return m}
 function check(S){const m=mach(S);if(S.last){let c=0;for(let k=0;k<m.length;k++)c=Math.max(c,Math.abs(m[k]-S.last[k]));S.change=c}S.last=m;return m}
@@ -99,10 +103,14 @@ function results(S){const m=S.last,pin=S.P.mach,pt0=Math.pow(1+.2*pin*pin,3.5);
  rows.push(["Area ratio (mouth/throat)",(S.P.mouth/S.P.throat).toFixed(3)],["Solver steps",S.step],["Final Mach change",S.change.toFixed(5)],["Flow stable?",S.change<.001?"Yes":"No"]);
  for(const [n,f] of[["Mach number",(q,M)=>M],["Pressure / inlet",q=>q[3]],["Temperature / inlet",q=>q[3]/q[0]],["Density / inlet",q=>q[0]],["Total pressure / inlet",(q,M)=>q[3]*Math.pow(1+.2*M*M,3.5)/pt0]])
   rows.push([n+" at entry",avg(0,f)],[n+" at exit",avg(S.nx-1,f)]);
+ let out=0;for(let j=0;j<NY;j++){const q=prim(S.U.subarray(((S.nx-1)*NY+j)*4,((S.nx-1)*NY+j)*4+4));out+=(q[0]*q[1]*q[1]+q[3]-1)*S.top[S.nx]/NY}
+ const M0=S.P.mach,mo=S.P.mouth,CF=(out-g*M0*M0*mo)/(.5*g*M0*M0*mo);let low=1e9;for(let i=0;i<S.nx;i++)low=Math.min(low,+avg(i,(q,M)=>M));
+ const held=+avg(0,(q,M)=>M)>.95*M0;
+ rows.push(["Thrust coefficient (internal)",CF.toFixed(4)],["Result",CF>0?"Net thrust":"Net drag"],["Inlet condition held?",held?"Yes":"No: choked, ignore thrust"],["Lowest average Mach along duct",low.toFixed(3)]);
  return rows}
 //END
 const $=id=>document.getElementById(id),S_={};
-[["mach","Mach number",.2,6,3,.1],["back","Back pressure",.3,3,1,.1],["mouth","Mouth half-height",1.05,2.5,1.5,.05],["angle","Inlet angle (deg)",3,20,11,1],["throat","Throat half-height",.5,1.3,1,.05],["iso","Isolator length",.5,4,1.5,.1],["diverge","Combustor slope",0,.2,.07,.01],["exit","Exit half-height",1,3,1.9,.1],["depth","Cavity depth",0,.5,.25,.05],["length","Cavity length",.1,1,.3,.05],["period","Pulse period",.5,4,2,.1],["on","On time (%)",10,90,50,5],["phase","Ring 2 offset",0,1,.5,.05],["cells","Mesh cells",80,240,150,10]].forEach(([k,n,a,b,v,s])=>{
+[["mach","Mach number",.2,6,3,.1],["back","Back pressure",.3,3,1,.1],["mouth","Mouth half-height",1.05,2.5,1.5,.05],["angle","Inlet angle (deg)",3,20,11,1],["throat","Throat half-height",.5,1.3,1,.05],["iso","Isolator length",.5,4,1.5,.1],["diverge","Combustor slope",0,.2,.07,.01],["exit","Exit half-height",1,3,1.9,.1],["depth","Cavity depth",0,.5,.25,.05],["length","Cavity length",.1,1,.3,.05],["period","Pulse period",.5,4,2,.1],["on","On time (%)",10,90,50,5],["phase","Ring 2 offset",0,1,.5,.05],["cells","Cells along",80,240,150,10],["rows","Cells across",20,60,30,10],["heat","Heat added (0 = none)",0,.5,0,.01]].forEach(([k,n,a,b,v,s])=>{
  const l=document.createElement("label");l.innerHTML=`${n}: <b>${v}</b><input type="range" min="${a}" max="${b}" step="${s}" value="${v}">`;
  l.lastChild.oninput=()=>l.children[0].textContent=l.lastChild.value;$("s").append(l);S_[k]=l.lastChild});
 const cv=$("c"),cx=cv.getContext("2d");let job=0,csv="";
@@ -120,7 +128,7 @@ function dye(S,id){const {nx,mi,mj,A,U}=S,N=nx*NY,C=new Float64Array(N),dC=new F
     const out=dn(mi[c+NY],i<nx-1?c+NY:-1),inn=up(mi[c],i>0?c-NY:-1),hi=dn(mj[b+1],j<NY-1?c+1:-1),lo=up(mj[b],j>0?c-1:-1),net=mi[c+NY]-mi[c]+mj[b+1]-mj[b];
     dC[c]=-dt*(out-inn+hi-lo-C[c]*net)/(U[c*4]*A[c])}
    for(let c=0;c<N;c++)C[c]+=dC[c];
-   cols.forEach((i,k)=>{const on=P.on/100,sh=mode=="Offset"?P.phase*k:0,a=mode=="Steady"?dt:((t/P.period+sh)%1<on?dt/on:0);for(let j=NY-4;j<NY;j++)C[i*NY+j]+=a});t+=dt}
+   cols.forEach((i,k)=>{const on=P.on/100,sh=mode=="Offset"?P.phase*k:0,a=mode=="Steady"?dt:((t/P.period+sh)%1<on?dt/on:0);for(let j=NY-Math.max(1,Math.floor(NY*4/30));j<NY;j++)C[i*NY+j]+=a});t+=dt}
   draw(S,C,.12,dyeHue);$("msg").textContent=`Fuel dye: ${mode}, time ${t.toFixed(1)}. Bright means more dye. Press Stop to end.`;requestAnimationFrame(frame)})()}
 $("go").onclick=e=>{e.preventDefault();$("sim").scrollIntoView();$("run").focus({preventScroll:true})};
 $("dxf").onclick=()=>{const P={};for(const k in S_)P[k]=+S_[k].value;const S=setup(P);let d="0\nSECTION\n2\nENTITIES\n";
