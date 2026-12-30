@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Scramjet Flow Lab – Simulator</title><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Scramjet Flow Lab</title><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <meta name="claude:search" content="An educational 2D flow visualiser for a conceptual scramjet-like duct. Change Mach number and shape with sliders, watch the Mach field and pulsed dye, and read a results table. Not a validated design tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -14,9 +14,38 @@ input{width:100%}button,select{font:inherit;padding:8px 16px;margin:4px 4px 4px 
 table{width:100%;border-collapse:collapse;background:var(--card)}td{padding:4px 8px;border-bottom:1px solid #8884}
 pre{overflow-x:auto;background:var(--card);padding:10px;border-radius:8px}html{scroll-behavior:smooth}
 nav{display:flex;gap:18px;margin:6px 0 10px;font-weight:600}nav a{color:inherit}.cta{display:inline-block;background:#d9660b;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none}
-</style></head><body><main><header style="display:flex;gap:14px;align-items:center"><svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Scramjet Flow Lab logo"><rect width="64" height="64" rx="14" fill="#12263a"/><path d="M8 14L26 24H38L56 12M8 50L26 40H38L56 52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 32H46M38 25L47 32L38 39" fill="none" stroke="#ff9f1c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Scramjet Flow Lab</h1></header><nav><a href="index.html">Home</a><a href="simulator.html">Simulator</a></nav>
-<h2>Simulator</h2>
-<p><b>Educational flow visualiser, not a validated engine design tool.</b> Flat 2D, no viscosity or real combustion. Thrust is an idealised internal estimate. Values have no real units. See the <a href="index.html">Home page</a> for formulas and assumptions.</p>
+</style></head><body><main><header style="display:flex;gap:14px;align-items:center"><svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Scramjet Flow Lab logo"><rect width="64" height="64" rx="14" fill="#12263a"/><path d="M8 14L26 24H38L56 12M8 50L26 40H38L56 52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 32H46M38 25L47 32L38 39" fill="none" stroke="#ff9f1c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Scramjet Flow Lab</h1></header>
+<p><a class="cta" href="#sim">Go to the simulation ↓</a></p>
+<h2>Air-breathing engines</h2>
+<p>These engines take oxygen from the surrounding air instead of carrying it. Air is compressed, fuel burns in it, and the hot gas leaves faster than the air came in, which makes thrust.</p>
+<ul><li><b>Turbojet and turbofan:</b> rotating compressors and turbines.</li>
+<li><b>Ramjet:</b> compression comes from forward speed; combustion is subsonic.</li>
+<li><b>Scramjet:</b> like a ramjet, but the air stays supersonic through the combustor. It is meant for hypersonic flight.</li></ul>
+<p>The path in this model is inlet, isolator, combustor with cavities, then nozzle.</p>
+<h2>Engine layout</h2><svg viewBox="0 0 800 330" style="width:100%" fill="currentColor" font-size="14" role="img" aria-label="Layout: air flows through inlet, isolator, combustor and nozzle; fuel flows from tank through pressure feed and fluidic oscillator to two injection rings"><g fill="none" stroke="currentColor" stroke-width="3"><path d="M20 30L220 70H330L360 74L380 52H410L435 76L460 78L480 52H510L535 82L580 86L780 40"/><path d="M20 30L220 70H330L360 74L380 52H410L435 76L460 78L480 52H510L535 82L580 86L780 40" transform="matrix(1 0 0 -1 0 220)"/></g><text x="120.0" y="112" text-anchor="middle">Inlet</text><text x="120.0" y="128" text-anchor="middle" font-size="11">compresses air</text><text x="275.0" y="112" text-anchor="middle">Isolator</text><text x="275.0" y="128" text-anchor="middle" font-size="11">buffer</text><text x="455.0" y="112" text-anchor="middle">Combustor</text><text x="455.0" y="128" text-anchor="middle" font-size="11">cavities hold flame</text><text x="680.0" y="112" text-anchor="middle">Nozzle</text><text x="680.0" y="128" text-anchor="middle" font-size="11">expands gas</text><g stroke="#d9660b" stroke-width="3" fill="none"><path d="M205 280H235M345 280H368V75M368 280H466V77"/><rect x="90" y="262" width="115" height="36"/><rect x="235" y="262" width="110" height="36"/></g><text x="147" y="285" text-anchor="middle">Fuel tank</text><text x="290" y="285" text-anchor="middle">Pressure feed</text><circle cx="368" cy="280" r="12" fill="#d9660b"/><text x="368" y="315" text-anchor="middle">Fluidic oscillator (proposed pulsing)</text><text x="480" y="250">Injection rings 1 and 2</text><text x="20" y="20">Air in →</text></svg><p>Concept layout, not to scale. The fuel supply and oscillator are not simulated.</p><h2>Formulas used in the simulator</h2>
+<p>2D Euler equations (conservation of mass, momentum and energy):</p>
+<pre>∂U/∂t + ∂F/∂x + ∂G/∂y = 0
+U = [ρ, ρu, ρv, E]
+F = [ρu, ρu² + p, ρuv, (E + p)u]
+G = [ρv, ρuv, ρv² + p, (E + p)v]</pre>
+<pre>Ideal gas:       p = (γ − 1)(E − ½ρ(u² + v²)),  γ = 1.4
+Speed of sound:  a = √(γp/ρ)
+Mach number:     M = √(u² + v²) / a
+Temperature:     T/T₁ = (p/p₁)/(ρ/ρ₁)
+Total pressure:  p₀ = p(1 + (γ−1)M²/2)^(γ/(γ−1))
+Face flux:       F* = ½(F_L + F_R) − ½ s(U_R − U_L)   (Rusanov)
+Time step:       Δt = 0.4 × min(cell area / sum of face wave speeds)
+Stop rule:       Mach change over 50 steps &lt; 0.001 (or 20000 steps)</pre>
+<p>Internal thrust coefficient: C_F = [∫(ρu² + p − p₁)dy at exit − same at entry] / (q₁ × mouth height), q₁ = ½γp₁M₁². Heat is added evenly in the combustor as a fraction of incoming total energy. Outside drag is ignored.</p>
+<h2>Assumptions and limits</h2>
+<ul><li>Flat (planar) 2D duct, mirrored top and bottom. A real round engine differs.</li>
+<li>No viscosity, friction, wall heat transfer, turbulence or real combustion.</li>
+<li>Walls are slip walls. End boundaries are simplified, especially below Mach 1.</li>
+<li>First-order finite volume method, which smears shocks.</li>
+<li>Fuel dye is only a marker carried by the settled flow. It has no jet speed and does not change the air.</li>
+<li>Values are ratios or unitless. The shape is illustrative and the results are not validated for design.</li></ul>
+<h2 id="sim" tabindex="-1">Simulator</h2>
+<p><b>Educational flow visualiser, not a validated engine design tool.</b> Flat 2D, no viscosity or real combustion. Thrust is an idealised internal estimate. Values have no real units. Formulas and assumptions are above.</p>
 <canvas id="c" width="900" height="380" aria-label="Flow picture"></canvas>
 <p id="msg" aria-live="polite">Set the sliders, then press Run.</p>
 <p><button id="run">Run</button><button id="stop">Stop</button>
